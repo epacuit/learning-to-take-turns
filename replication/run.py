@@ -13,36 +13,17 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-import simulate as sim
+from common import belief, best_response, markov_rng
+from games import GAMES, S1, S2, ann_payoff, bob_payoff
 
 RUNS, ROUNDS, WINDOW = 10_000, 500, 20
-S1, S2 = 0, 1
 PROFILES = list(product([S1, S2], repeat=2))  # s11, s12, s21, s22
-
-# Table I, pp. 337-338. Entries in row order, with player 1's payoff first.
-GAMES = {
-    "Computer Game":           [(1, 1), (2, 3), (3, 2), (0, 0)],
-    "Battle of the Sexes I":   [(2, 1), (0, 0), (0, 0), (1, 2)],
-    "Battle of the Sexes II":  [(3, 1), (0, 0), (0, 0), (1, 3)],
-    "Battle of the Sexes III": [(5, 1), (0, 0), (0, 0), (1, 5)],
-    "Telephone Tag I":         [(0, 0), (2, 1), (1, 2), (0, 0)],
-    "Telephone Tag II":        [(0, 0), (3, 1), (1, 3), (0, 0)],
-    "Telephone Tag III":       [(0, 0), (5, 1), (1, 5), (0, 0)],
-    "Chicken I":               [(6, 6), (2, 7), (7, 2), (0, 0)],
-    "Chicken II":              [(3, 3), (2, 4), (4, 2), (0, 0)],
-    "Chicken III":             [(0, 0), (2, 3), (3, 2), (-10, -10)],
-    "Pickup":                  [(4, 4), (4, 5), (5, 4), (0, 0)],
-    "Stag Hunt":               [(2, 2), (0, 1), (1, 0), (1, 1)],
-    "Winding Road":            [(1, 1), (0, 0), (0, 0), (1, 1)],
-    "Intersection":            [(0, 0), (1, 1), (1, 1), (0, 0)],
-    "Battle of the Sexes IV":  [(3, 1), (0, 0), (0, 0), (1, 4)],
-    "Chicken IV":              [(6, 6), (2, 7), (8, 2), (0, 0)],
-}
 
 
 def transition_priors(rng, shape):
     """Draw and normalize four uniform weights for each row of each player's matrix.
 
+    Appendix 2 specifies uniform draws but leaves the normalization open.
     Only the opponent's marginal probability of s2 enters a best reply.
     For player 1 sum s12 and s22. For player 2 sum s21 and s22.
     """
@@ -73,8 +54,8 @@ def play(game, rng, rule, runs=RUNS, rounds=ROUNDS):
     history = np.empty((runs, rounds, 2), dtype=np.int8)
     if rule == "neutral":
         zeros = np.zeros(runs, dtype=int)
-        history[:, 0, 0] = neutral_reply(game, sim.ann_payoff, zeros, zeros, rng)
-        history[:, 0, 1] = neutral_reply(game, sim.bob_payoff, zeros, zeros, rng)
+        history[:, 0, 0] = neutral_reply(game, ann_payoff, zeros, zeros, rng)
+        history[:, 0, 1] = neutral_reply(game, bob_payoff, zeros, zeros, rng)
     else:
         # Appendix 2 does not specify an opening. Give all four profiles equal chances.
         history[:, 0] = rng.integers(2, size=(runs, 2))
@@ -92,8 +73,8 @@ def play(game, rng, rule, runs=RUNS, rounds=ROUNDS):
         previous = (index, 2 * a + b)
         n = visits[previous]  # completed transitions from the previous profile
         if rule == "neutral":
-            row = neutral_reply(game, sim.ann_payoff, col_after[previous], n, rng)
-            col = neutral_reply(game, sim.bob_payoff, row_after[previous], n, rng)
+            row = neutral_reply(game, ann_payoff, col_after[previous], n, rng)
+            col = neutral_reply(game, bob_payoff, row_after[previous], n, rng)
         else:
             if rule == "RMFP":
                 # Fresh players see the same history. Only the current row is needed.
@@ -102,10 +83,11 @@ def play(game, rng, rule, runs=RUNS, rounds=ROUNDS):
             else:
                 q_col, q_row = col_priors[previous], row_priors[previous]
 
-            p_col = (col_after[previous] + w1 * q_col) / (n + w1)
-            p_row = (row_after[previous] + w2 * q_row) / (n + w2)
-            row = sim.best_response(game, sim.ann_payoff, p_col, rng)
-            col = sim.best_response(game, sim.bob_payoff, p_row, rng)
+            # Vanderschraaf and Skyrms (2003), pp. 320 and 324.
+            p_col = belief(col_after[previous], n, q_col, w1)
+            p_row = belief(row_after[previous], n, q_row, w2)
+            row = best_response(game, ann_payoff, p_col, rng)
+            col = best_response(game, bob_payoff, p_row, rng)
         history[:, t, 0], history[:, t, 1] = row, col
 
         visits[previous] += 1
@@ -124,7 +106,7 @@ def strict_equilibria(game):
 def classify(game, history, window=WINDOW):
     """Count a run as taking turns if its last 'window' rounds alternate X,Y,X,Y,... or Y,X,Y,X,...
 
-    X and Y are the game's two strict equilibria. We chose 20 rounds by default.
+    X and Y are the game's two strict equilibria. The default is 20 rounds.
     Separately, last_change counts any difference between the last two action
     pairs, even if neither pair is an equilibrium.
     """
@@ -144,16 +126,14 @@ def classify(game, history, window=WINDOW):
 
 def main():
     rows = []
-    for number, (name, payoffs) in enumerate(GAMES.items(), start=1):
-        game = dict(zip(PROFILES, payoffs))
+    for number, (name, game) in enumerate(GAMES.items(), start=1):
         for model, rule in enumerate(["MFP", "RMFP"]):
             rng = np.random.default_rng([0, number, model])
             history = play(game, rng, rule)
             rows.append([number, name, rule, *classify(game, history)])
 
-        # Also test the repository's original rule with its neutral prior and seed.
-        rng = np.random.default_rng(0)
-        sim.fictitious_play(game, rng, RUNS, ROUNDS)  # same random stream as Figure 2
+        # Use the same neutral prior and random draws as the Markov bar in Figure 2.
+        rng = markov_rng(0, RUNS, ROUNDS)
         history = play(game, rng, "neutral")
         rows.append([number, name, "neutral", *classify(game, history)])
         print(f"{number:2}. {name}")

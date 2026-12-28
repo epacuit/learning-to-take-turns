@@ -12,7 +12,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
-OUTPUT = ROOT / "output"
+FIGURES = ROOT / "figures"
 STYLE = {
     "font.family": "STIXGeneral",
     "mathtext.fontset": "stix",
@@ -28,10 +28,9 @@ STYLE = {
 
 
 def save(fig, name):
-    """Save a vector PDF for the paper and a preview for the README."""
-    fig.savefig(OUTPUT / "pdf" / f"{name}.pdf", bbox_inches="tight", pad_inches=0.04,
+    """Save a vector PDF for the paper."""
+    fig.savefig(FIGURES / f"{name}.pdf", bbox_inches="tight", pad_inches=0.04,
                 metadata={"CreationDate": None})
-    fig.savefig(OUTPUT / "png" / f"{name}.png", bbox_inches="tight", pad_inches=0.04, dpi=200)
     plt.close(fig)
 
 
@@ -66,13 +65,11 @@ def plot_beliefs():
 
 
 def plot_outcomes():
-    """Figure 2. Use the paper's two rows, without pooling the replications."""
-    with (DATA / "final_outcomes.csv").open() as file:
-        rows = {row["rule"]: row for row in csv.DictReader(file) if row["seed"] == "0"}
-
+    """Figure 2. Plot seed 0 from each of the two simulations."""
     shares = []
-    for rule in ["ordinary", "Markov"]:
-        row = rows[rule]
+    for filename in ["ordinary_outcomes.csv", "markov_outcomes.csv"]:
+        with (DATA / filename).open() as file:
+            row = next(r for r in csv.DictReader(file) if r["seed"] == "0")
         fixed = int(row["ann_only"]) + int(row["bob_only"])
         counts = np.array([fixed, int(row["turns"]), int(row["other"])])
         shares.append(counts / int(row["runs"]))
@@ -102,8 +99,7 @@ def plot_outcomes():
 
 
 if __name__ == "__main__":
-    (OUTPUT / "pdf").mkdir(parents=True, exist_ok=True)
-    (OUTPUT / "png").mkdir(parents=True, exist_ok=True)
+    FIGURES.mkdir(exist_ok=True)
     with plt.rc_context(STYLE):
         plot_beliefs()
         plot_outcomes()

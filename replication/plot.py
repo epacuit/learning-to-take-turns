@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["matplotlib==3.11.1", "numpy==2.5.5"]
 # ///
-"""Graph the two 'Take turns' columns in Appendix 2. Plot our rerun separately."""
+"""Draw separate graphs for the published and simulated turn-taking rates."""
 
 import csv
 from pathlib import Path
@@ -10,7 +10,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE / "output"
+FIGURES = HERE.parent / "figures"
 RUNS = 10_000
 INK, GRAY = "#142e40", "#455f6f"
 DOI = "https://doi.org/10.1023/A:1026046625024"
@@ -67,7 +67,7 @@ def graph(filename, title, definition, note, source):
 
 
 def main():
-    (OUT / "pdf").mkdir(parents=True, exist_ok=True)
+    FIGURES.mkdir(exist_ok=True)
     plt.rcParams["pdf.fonttype"] = 42
     published = graph(
         "published.csv", "Taking turns in 16 games",
@@ -75,18 +75,19 @@ def main():
         "The bars show the published results. The authors do not specify how they tested for alternation at the end of a run.",
         "Vanderschraaf and Skyrms (2003), Learning to Take Turns, Appendix 2, Tables II (left) and III (right), pp. 339–340.",
     )
-    published.savefig(OUT / "pdf" / "games.pdf", metadata={"CreationDate": None, "Title": "Taking turns in 16 games"})
-    published.savefig(OUT / "games.png", dpi=150)
+    published.savefig(FIGURES / "games_published.pdf",
+                      metadata={"CreationDate": None, "Title": "Taking turns in 16 games"})
     plt.close(published)
 
-    rerun = graph(
-        "results.csv", "Taking turns in our simulations",
+    simulated = graph(
+        "results.csv", "Simulation results for 16 games",
         "Each bar shows the percentage of runs in which the two strict Nash equilibria alternated throughout rounds 481–500.",
-        "We chose to check the final 20 rounds. The authors do not specify how they tested for alternation at the end of a run.",
-        "We used the 16 games in Vanderschraaf and Skyrms (2003), Learning to Take Turns, Appendix 2, Table I, pp. 337–338.",
+        "The simulation checks the last 20 rounds for turn-taking. The paper does not specify how the authors tested for it.",
+        "Vanderschraaf and Skyrms (2003), Learning to Take Turns, Appendix 2, Table I, pp. 337–338.",
     )
-    rerun.savefig(OUT / "rerun.png", dpi=150)
-    plt.close(rerun)
+    simulated.savefig(FIGURES / "games_simulated.pdf",
+                      metadata={"CreationDate": None, "Title": "Simulation results for 16 games"})
+    plt.close(simulated)
 
 
 if __name__ == "__main__":
